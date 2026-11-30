@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import * as XLSX from "xlsx";
 import { cerrarSesion, verSoporte } from "@/app/actions/rrhh";
 import { fmtDuracion } from "@/lib/colaborador/formato";
+import SelectorPeriodo, { type RangoFechas } from "@/components/ui/SelectorPeriodo";
 import type { EstadoSolicitud } from "@/lib/supabase/database.types";
 import type { EstadoRRHH, RrhhVista } from "@/lib/rrhh/vista";
 
@@ -15,9 +16,6 @@ const ESTADO_TXT: Partial<Record<EstadoSolicitud, string>> = {
 const ESTADO_CLS: Record<EstadoSolicitud, string> = {
   pendiente: "b-pen", aprobado: "b-ok", en_curso: "b-info",
   cerrado: "b-neu", rechazado: "b-no",
-};
-const DESC_CLS: Record<string, string> = {
-  no_descontable: "b-ok", descontable: "b-no", parcial: "b-pen", por_definir: "b-neu",
 };
 const DESC_TXT: Record<string, string> = {
   no_descontable: "No descontable", descontable: "Descontable", parcial: "Parcial", por_definir: "Por definir",
@@ -34,12 +32,19 @@ const IcoAlerta = () => (<svg {...svg}><path d="M10.29 3.86L1.82 18a2 2 0 0 0 1.
 function hoyBogota(): string {
   return new Date().toLocaleDateString("en-CA", { timeZone: "America/Bogota" });
 }
-function inicioMes(): string {
-  return hoyBogota().slice(0, 8) + "01";
+// Rango inicial: el mes calendario en curso (día 01 -> hoy).
+function rangoInicial(): RangoFechas {
+  const hoy = hoyBogota(); // "YYYY-MM-DD" en Bogotá
+  return { desde: hoy.slice(0, 8) + "01", hasta: hoy };
 }
 function fmtVence(min: number): string {
   if (min >= 60) { const h = Math.round(min / 60); return `Vence en ${h} h`; }
   return `Vence en ${Math.max(0, min)} min`;
+}
+// "2026-11-20" -> "Nov 20, 2026"
+function fmtFechaLarga(iso: string): string {
+  const [y, m, d] = iso.split("-").map(Number);
+  return new Date(y, m - 1, d).toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" });
 }
 
 interface AreaAgg { nombre: string; n: number; min: number; gente: Record<string, { n: number; min: number }>; valor: number }
@@ -49,8 +54,8 @@ export default function Rrhh({ estado }: { estado: EstadoRRHH | null }) {
   const [pending, start] = useTransition();
 
   // Filtros
-  const [desde, setDesde] = useState(inicioMes());
-  const [hasta, setHasta] = useState(""); // sin tope: incluye permisos futuros
+  const [rango, setRango] = useState<RangoFechas>(rangoInicial);
+  const { desde, hasta } = rango;
   const [area, setArea] = useState("");
   const [estadoF, setEstadoF] = useState("");
   const [descF, setDescF] = useState("");
@@ -82,7 +87,10 @@ export default function Rrhh({ estado }: { estado: EstadoRRHH | null }) {
   const lista = useMemo(() => permisos.filter((p) =>
     (!desde || p.fecha >= desde) && (!hasta || p.fecha <= hasta) &&
     (!area || p.area === area) && (!estadoF || p.estado === estadoF) &&
-    (!descF || p.descuentoTipo === descF) && (!sopF || p.soporteTipo === sopF) &&
+    (!descF ||
+      (descF === "con" && (p.descuentoMin ?? 0) > 0) ||
+      (descF === "sin" && (p.descuentoMin ?? 0) === 0)) &&
+    (!sopF || p.soporteTipo === sopF) &&
     (!alertaF ||
       (alertaF === "identidad" && p.alertaRRHH) ||
       (alertaF === "sin_regreso" && p.sinRegreso) ||
@@ -120,7 +128,7 @@ export default function Rrhh({ estado }: { estado: EstadoRRHH | null }) {
     });
     const wb = XLSX.utils.book_new();
     XLSX.utils.book_append_sheet(wb, ws, "Permisos");
-    XLSX.writeFile(wb, `permisos-nomina-${desde}_a_${hasta}.xlsx`);
+    XLSX.writeFile(wb, `permisos-nomina-${desde || "inicio"}_a_${hasta || "fin"}.xlsx`);
     setToast(`Exportados ${filas.length} permisos con minutos y razón de descuento.`);
     if (toastT.current) clearTimeout(toastT.current);
     toastT.current = setTimeout(() => setToast(""), 2800);
@@ -155,22 +163,14 @@ export default function Rrhh({ estado }: { estado: EstadoRRHH | null }) {
   }
 
   function CeldaDescuento({ p }: { p: RrhhVista }) {
-    if (p.descuentoTipo === "no_aplica") return <span style={{ color: "var(--slate-400)" }}>—</span>;
-    const detalle =
-      p.descuentoTipo === "descontable" ? `${fmtDuracion(p.minutos)} · ${p.descuentoRazon}`
-      : p.descuentoTipo === "parcial" ? null // dos líneas abajo
-      : p.descuentoTipo === "por_definir" ? "según soporte"
-      : null;
+    if (p.descuentoTipo === "no_aplica") return <span style={{ color: "var(--slate-400)" }}>No aplica</span>;
+    // Monto aún indeterminado (soporte pendiente).
+    if (p.descuentoMin === null) return <span style={{ color: "var(--amber-700)", fontWeight: 700 }}>Por definir</span>;
+    // Nada descontado.
+    if (p.descuentoMin === 0) return <span style={{ color: "var(--slate-400)" }}>No aplica</span>;
+    // Minutos que van a nómina, en negativo.
     return (
-      <>
-        <span className={`badge ${DESC_CLS[p.descuentoTipo]}`}><i />{DESC_TXT[p.descuentoTipo]}</span>
-        {p.descuentoTipo === "parcial" ? (
-          <>
-            <span className="sub">Descuenta {fmtDuracion(p.descuentoMin ?? 0)} de {fmtDuracion(p.descuentoTotal ?? p.minutos)}</span>
-            <span className="sub">cupo del mes agotado</span>
-          </>
-        ) : detalle ? <span className="sub">{detalle}</span> : null}
-      </>
+      <span className="mono b" style={{ color: "var(--red-700)", fontWeight: 700 }}>−{fmtDuracion(p.descuentoMin)}</span>
     );
   }
 
@@ -227,13 +227,10 @@ export default function Rrhh({ estado }: { estado: EstadoRRHH | null }) {
         {/* FILTROS */}
         <div className="card">
           <div className="filtros">
-            <div><label className="label" htmlFor="f-desde">Desde</label>
-              <input type="date" id="f-desde" value={desde} onChange={(e) => setDesde(e.target.value)} /></div>
-            <div><label className="label" htmlFor="f-hasta">Hasta</label>
-              <input type="date" id="f-hasta" value={hasta} onChange={(e) => setHasta(e.target.value)} /></div>
-            <div className="crece"><label className="label" htmlFor="f-area">Área</label>
+            <SelectorPeriodo valor={rango} onChange={setRango} />
+            <div><label className="label" htmlFor="f-area">Centro de Costos</label>
               <select id="f-area" value={area} onChange={(e) => setArea(e.target.value)}>
-                <option value="">Todas</option>
+                <option value="">Todos</option>
                 {estado.areas.map((a) => <option key={a} value={a}>{a}</option>)}
               </select></div>
             <div><label className="label" htmlFor="f-estado">Estado</label>
@@ -248,10 +245,8 @@ export default function Rrhh({ estado }: { estado: EstadoRRHH | null }) {
             <div><label className="label" htmlFor="f-desc">Descuento</label>
               <select id="f-desc" value={descF} onChange={(e) => setDescF(e.target.value)}>
                 <option value="">Todos</option>
-                <option value="no_descontable">No descontable</option>
-                <option value="descontable">Descontable</option>
-                <option value="parcial">Parcial</option>
-                <option value="por_definir">Por definir</option>
+                <option value="con">Con descuento</option>
+                <option value="sin">Sin descuento</option>
               </select></div>
             <div><label className="label" htmlFor="f-sop">Soporte</label>
               <select id="f-sop" value={sopF} onChange={(e) => setSopF(e.target.value)}>
@@ -277,17 +272,16 @@ export default function Rrhh({ estado }: { estado: EstadoRRHH | null }) {
           <table className="t-rrhh">
             <colgroup>
               <col style={{ width: 56 }} /><col style={{ width: 220 }} /><col style={{ width: 140 }} />
-              <col style={{ width: 110 }} /><col style={{ width: 72 }} /><col style={{ width: 120 }} />
-              <col style={{ width: 150 }} /><col style={{ width: 96 }} /><col style={{ width: 120 }} />
-              <col style={{ width: 150 }} /><col style={{ width: 190 }} />
+              <col style={{ width: 110 }} /><col style={{ width: 120 }} /><col style={{ width: 96 }} />
+              <col style={{ width: 120 }} /><col style={{ width: 150 }} /><col style={{ width: 190 }} />
             </colgroup>
             <thead><tr>
-              <th>N.º</th><th className="sticky-col">Colaborador</th><th>Área</th><th>Tipo</th><th>Fecha</th>
-              <th>Autorizado</th><th>Real</th><th>Duración</th><th>Estado</th><th>Soporte</th><th>Descuento</th>
+              <th>N.º</th><th className="sticky-col">Colaborador</th><th>Centro de Costos</th><th>Tipo</th><th>Fecha</th>
+              <th>Duración</th><th>Estado</th><th>Soporte</th><th>Descuento</th>
             </tr></thead>
             <tbody>
               {lista.length === 0 ? (
-                <tr><td colSpan={11} className="sin">Sin información registrada.</td></tr>
+                <tr><td colSpan={9} className="sin">Sin información registrada.</td></tr>
               ) : lista.map((p) => (
                 <tr key={p.id}>
                   <td className="mono b">{p.id}</td>
@@ -300,9 +294,7 @@ export default function Rrhh({ estado }: { estado: EstadoRRHH | null }) {
                   </td>
                   <td>{p.area}</td>
                   <td>{p.tipoNombre}</td>
-                  <td className="mono nowrap">{p.fechaCorta}</td>
-                  <td className="mono nowrap">{p.autorizado}</td>
-                  <td className={`mono nowrap ${p.sinRegreso ? "alerta" : "tenue"}`}>{p.real}</td>
+                  <td className="mono nowrap">{fmtFechaLarga(p.fecha)}</td>
                   <td className="mono b nowrap">{p.duracion}</td>
                   <td><span className={`badge ${ESTADO_CLS[p.estado]}`}><i />{ESTADO_TXT[p.estado] ?? p.estado}</span></td>
                   <td className="nowrap"><CeldaSoporte p={p} /></td>

@@ -4,7 +4,6 @@ import { useEffect, useState, useTransition } from "react";
 import CrearPorCedula from "@/components/coordinador/CrearPorCedula";
 import { miEmpleadoPorteria, crearMiPermisoPorteria } from "@/app/actions/porteria";
 import type { EmpleadoCoord } from "@/app/actions/coordinador";
-import type { SolicitudCupo } from "@/lib/reglas";
 import type { TipoCatalogo } from "@/lib/colaborador/tipos";
 
 // "Solicitud" de portería: el portero genera su propio permiso. La cuenta ya lo
@@ -13,14 +12,13 @@ import type { TipoCatalogo } from "@/lib/colaborador/tipos";
 // Dirección General).
 export default function MisPermisosPorteria({ tipos, onDone }: { tipos: TipoCatalogo[]; onDone: () => void }) {
   const [emp, setEmp] = useState<EmpleadoCoord | null>(null);
-  const [previas, setPrevias] = useState<SolicitudCupo[]>([]);
   const [err, setErr] = useState("");
   const [, start] = useTransition();
 
   useEffect(() => {
     start(async () => {
       const r = await miEmpleadoPorteria();
-      if (r.ok) { setEmp(r.empleado); setPrevias(r.previas); } else setErr(r.error);
+      if (r.ok) { setEmp(r.empleado); } else setErr(r.error);
     });
   }, []);
 
@@ -37,7 +35,7 @@ export default function MisPermisosPorteria({ tipos, onDone }: { tipos: TipoCata
   return (
     <CrearPorCedula
       tipos={tipos} esDirector={false} modoFijo="futuro"
-      empleadoInicial={emp} previasIniciales={previas}
+      empleadoInicial={emp}
       crearPermiso={crearMiPermisoPorteria}
       titulo="Solicitar permiso" subtitulo="Generar un permiso para ti."
       onDone={onDone}

@@ -5,7 +5,6 @@ import { useRouter } from "next/navigation";
 import {
   validarIdentidad, crearPermiso, subirSoporte, refrescarPermisos, salir,
 } from "@/app/actions/colaborador";
-import { cupoDelMes, usadoEnMes, cicloNomina, type SolicitudCupo } from "@/lib/reglas";
 import { fmtDuracion, fmtFechaCorta } from "@/lib/colaborador/formato";
 import { aTitulo } from "@/lib/colaborador/identidad";
 import { fmt12, minutosAHHMM, sumarMinutosHora, limite24hBogota, diaSiguiente } from "@/lib/colaborador/hora";
@@ -94,7 +93,6 @@ export default function Colaborador({
 
   const catalogo = useMemo(() => new Map(tipos.map((t) => [t.codigo, t])), [tipos]);
   const sel = permisos.find((p) => p.id === selId) ?? null;
-  const pedido = duracionMin;
 
   const salidaMinLimite = salidaMinParaFecha(fecha);
   const durMax = Math.min(DUR_MAX_ABS, TURNO_FIN - salidaMin);
@@ -114,25 +112,6 @@ export default function Colaborador({
   useEffect(() => {
     if (duracionMin > durMax) setDuracionMin(Math.max(DUR_MIN, durMax));
   }, [duracionMin, durMax]);
-
-  const cupo = useMemo(() => {
-    if (!tipo) return null;
-    const cat = catalogo.get(tipo);
-    if (!cat || cat.topeMinMes == null) return null;
-    const previas: SolicitudCupo[] = permisos.map((p) => ({
-      tipo: p.tipo, fecha: p.fecha, estado: p.estado, min_cubierto: p.minCubierto,
-    }));
-    return cupoDelMes(pedido, cat.topeMinMes, previas, tipo, fecha, "preview");
-  }, [tipo, pedido, fecha, permisos, catalogo]);
-
-  // Suma del tiempo ya aprobado (aprobado + en curso + cerrado) del tipo en el ciclo.
-  const aprobadoPeriodo = useMemo(() => {
-    if (!tipo) return 0;
-    const previas: SolicitudCupo[] = permisos.map((p) => ({
-      tipo: p.tipo, fecha: p.fecha, estado: p.estado, min_cubierto: p.minCubierto,
-    }));
-    return usadoEnMes(previas, tipo, cicloNomina(fecha), "definitivo");
-  }, [tipo, fecha, permisos]);
 
   const exigeSoporte = tipo ? (catalogo.get(tipo)?.exigeSoporte ?? false) : false;
 
@@ -311,12 +290,6 @@ export default function Colaborador({
                 </select>
               </div>
 
-              {cupo && (
-                <div className="nota n-neu" style={{ marginBottom: 16 }}>
-                  <b>Cupo del periodo (25 al 24)</b>Llevas {fmtDuracion(aprobadoPeriodo)} en permisos este periodo.
-                </div>
-              )}
-
               {/* 1. Fecha: chips. Mínimo 24 h de anticipación -> sin "Hoy". */}
               <div className="campo">
                 <label className="label">Fecha</label>
@@ -371,8 +344,8 @@ export default function Colaborador({
               </div>
 
               <div className="campo">
-                <label className="label">Documento soporte{" "}
-                  <span className={`req ${exigeSoporte ? "on" : ""}`}>· {exigeSoporte ? "obligatorio" : "opcional"}</span>
+                <label className="label" style={{ fontSize: "0.75rem" }}>Documento soporte{" "}
+                  <span className={`req ${exigeSoporte ? "on" : ""}`} style={{ fontSize: "1em" }}>· {exigeSoporte ? "obligatorio" : "opcional"}</span>
                 </label>
                 <div className={`soltar${exigeSoporte ? " soltar-oblig" : ""}`} onClick={() => fileNuevo.current?.click()}>
                   <span>📷</span><b>{archivo ? archivo.name : "Toca para tomar la foto"}</b>
@@ -380,6 +353,12 @@ export default function Colaborador({
                 <input ref={fileNuevo} type="file" accept="image/*" hidden
                   onChange={(e) => setArchivo(e.target.files?.[0] ?? null)} />
               </div>
+
+              {(tipo === "PA" || tipo === "PM") && (
+                <div className="nota n-amb" style={{ marginBottom: 14 }}>
+                  Por favor, asegúrate de cargar el documento soporte para validar tu ausencia. Ten en cuenta que, de no adjuntarlo, se procederá según el Artículo Décimo Séptimo, numeral 2, del Reglamento Interno de Trabajo por falta injustificada.
+                </div>
+              )}
 
               <p className={`err ${errForm ? "on" : ""}`}>{errForm}</p>
               <div className="barra-fija">

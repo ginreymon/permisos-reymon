@@ -11,6 +11,7 @@ export default function Ingreso() {
   const router = useRouter();
   const [correo, setCorreo] = useState("");
   const [clave, setClave] = useState("");
+  const [verClave, setVerClave] = useState(false);
   const [errLogin, setErrLogin] = useState("");
   const [pending, start] = useTransition();
 
@@ -55,9 +56,34 @@ export default function Ingreso() {
             </div>
             <div className="campo">
               <label className="label" htmlFor="clave">Contraseña</label>
-              <input id="clave" type="password" autoComplete="current-password"
-                value={clave} onChange={(e) => setClave(e.target.value)}
-                onKeyDown={(e) => e.key === "Enter" && entrar()} />
+              <div style={{ position: "relative" }}>
+                <input id="clave" type={verClave ? "text" : "password"} autoComplete="current-password"
+                  value={clave} onChange={(e) => setClave(e.target.value)}
+                  onKeyDown={(e) => e.key === "Enter" && entrar()}
+                  style={{ paddingRight: "2.5rem", width: "100%" }} />
+                <button type="button" onClick={() => setVerClave((v) => !v)}
+                  aria-label={verClave ? "Ocultar contraseña" : "Ver contraseña"}
+                  title={verClave ? "Ocultar contraseña" : "Ver contraseña"}
+                  style={{
+                    position: "absolute", top: "50%", right: ".5rem", transform: "translateY(-50%)",
+                    background: "none", border: "none", cursor: "pointer", padding: 4, lineHeight: 0,
+                    color: "currentColor", display: "flex", alignItems: "center",
+                  }}>
+                  {verClave ? (
+                    <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+                      strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                      <path d="M17.94 17.94A10.07 10.07 0 0 1 12 20c-7 0-11-8-11-8a18.45 18.45 0 0 1 5.06-5.94M9.9 4.24A9.12 9.12 0 0 1 12 4c7 0 11 8 11 8a18.5 18.5 0 0 1-2.16 3.19m-6.72-1.07a3 3 0 1 1-4.24-4.24" />
+                      <line x1="1" y1="1" x2="23" y2="23" />
+                    </svg>
+                  ) : (
+                    <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+                      strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                      <path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z" />
+                      <circle cx="12" cy="12" r="3" />
+                    </svg>
+                  )}
+                </button>
+              </div>
             </div>
             <p className={`err ${errLogin ? "on" : ""}`}>{errLogin}</p>
             <button className="btn btn-out btn-xl" disabled={pending} onClick={entrar}>

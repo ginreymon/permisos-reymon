@@ -363,11 +363,40 @@ button:focus-visible,a:focus-visible{ outline:2px solid var(--blue-900); outline
 
 /* ── RRHH / Talento Humano (escritorio) ──────────────────────────────── */
 main{ padding:24px; max-width:1280px; margin:0 auto; display:flex; flex-direction:column; gap:24px }
-.filtros{ display:flex; flex-wrap:wrap; gap:14px; align-items:flex-end }
-.filtros>div{ min-width:140px }
-.filtros input,.filtros select{ font-size:12px; font-weight:600; min-height:36px; padding:8px 10px; border-radius:8px }
-.filtros .der{ margin-left:auto }
+.filtros{ display:flex; flex-wrap:nowrap; gap:12px; align-items:flex-end }
+.filtros>div{ flex:1 1 0; min-width:0 }
+.filtros input,.filtros select{ width:100%; font-size:12px; font-weight:600; min-height:36px; padding:8px 10px; border-radius:8px }
+.filtros .der{ flex:0 0 auto }
 .crece{ flex:1 }
+
+/* Selector de periodo (rango con calendario y presets) */
+.rp{ position:relative }
+.filtros>.rp{ min-width:220px }
+.rp-trigger{ width:100%; text-align:left; font-size:12px; font-weight:600; min-height:36px;
+  padding:8px 10px; border-radius:8px; border:1px solid var(--gray-200); background:#fff; cursor:pointer }
+.rp-pop{ position:absolute; z-index:40; top:calc(100% + 6px); left:0; display:flex; background:#fff;
+  border:1px solid var(--gray-200); border-radius:12px; box-shadow:0 12px 32px rgba(0,0,0,.14); overflow:hidden }
+.rp-presets{ display:flex; flex-direction:column; gap:4px; padding:12px; min-width:150px;
+  border-right:1px solid var(--gray-100) }
+.rp-preset{ text-align:left; padding:8px 12px; border-radius:8px; border:none; background:none; cursor:pointer;
+  font-size:13px; font-weight:600; color:var(--slate-700) }
+.rp-preset:hover,.rp-preset.on{ background:var(--gray-100) }
+.rp-apply{ margin-top:12px; padding:10px; border-radius:8px; border:none; cursor:pointer;
+  background:var(--blue-900); color:#fff; font-weight:700; font-size:13px }
+.rp-cal{ padding:12px; width:280px }
+.rp-cal-h{ display:flex; align-items:center; justify-content:space-between; margin-bottom:10px;
+  font-weight:700; font-size:14px }
+.rp-cal-h button{ border:none; background:none; cursor:pointer; font-size:18px; padding:2px 8px; border-radius:6px }
+.rp-cal-h button:hover{ background:var(--gray-100) }
+.rp-dow{ display:grid; grid-template-columns:repeat(7,1fr); gap:2px; margin-bottom:4px }
+.rp-dow span{ text-align:center; font-size:11px; font-weight:600; color:var(--slate-400) }
+.rp-grid{ display:grid; grid-template-columns:repeat(7,1fr); gap:2px }
+.rp-day{ aspect-ratio:1; border:none; background:none; cursor:pointer; font-size:13px; border-radius:8px;
+  color:var(--slate-700) }
+.rp-day:hover{ background:var(--gray-100) }
+.rp-day.fuera{ color:var(--gray-300) }
+.rp-day.rango{ background:var(--blue-50) }
+.rp-day.borde{ background:var(--blue-900); color:#fff; font-weight:700 }
 .graf-h{ display:flex; justify-content:space-between; align-items:center; gap:16px;
   border-bottom:1px solid var(--gray-100); padding-bottom:14px; margin-bottom:16px }
 .graf-h h3{ font-size:13px; font-weight:700; text-transform:uppercase; letter-spacing:.05em; margin:0; color:var(--slate-800) }

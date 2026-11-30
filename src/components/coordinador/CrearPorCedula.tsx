@@ -3,9 +3,8 @@
 import { useMemo, useRef, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { buscarEmpleadoCoord, crearComoCoordinador, type EmpleadoCoord, type ResultadoEmpleado, type ResultadoCrearCoord } from "@/app/actions/coordinador";
-import { cupoDelMes, usadoEnMes, cicloNomina, type SolicitudCupo } from "@/lib/reglas";
 import { aTitulo } from "@/lib/colaborador/identidad";
-import { fmtDuracion, fmtFechaCorta } from "@/lib/colaborador/formato";
+import { fmtFechaCorta } from "@/lib/colaborador/formato";
 import { fmt12, minutosAHHMM, sumarMinutosHora, proximoCuartoBogota, diaSiguiente, limite24hBogota } from "@/lib/colaborador/hora";
 import SelectorHora from "@/components/ui/SelectorHora";
 import type { CodigoTipo } from "@/lib/supabase/database.types";
@@ -56,7 +55,6 @@ export default function CrearPorCedula({
   titulo = "Generar permiso",
   subtitulo = "Escribe la cédula del colaborador o la tuya.",
   empleadoInicial,
-  previasIniciales,
 }: {
   tipos: TipoCatalogo[];
   esDirector: boolean;
@@ -69,7 +67,6 @@ export default function CrearPorCedula({
   subtitulo?: string;
   // Portería: el dueño de la cuenta ya está identificado -> se salta el paso de cédula.
   empleadoInicial?: EmpleadoCoord | null;
-  previasIniciales?: SolicitudCupo[];
 }) {
   const router = useRouter();
   const [pending, start] = useTransition();
@@ -78,7 +75,6 @@ export default function CrearPorCedula({
   // Paso 1: cédula
   const [cedula, setCedula] = useState("");
   const [empleado, setEmpleado] = useState<EmpleadoCoord | null>(empleadoInicial ?? null);
-  const [previas, setPrevias] = useState<SolicitudCupo[]>(previasIniciales ?? []);
   const [errCed, setErrCed] = useState("");
 
   const hoy = new Date().toLocaleDateString("en-CA", { timeZone: "America/Bogota" });
@@ -129,13 +125,6 @@ export default function CrearPorCedula({
   const regresoStr = sumarMinutosHora(salidaStr, durEff);
   const chipActivo = fecha === hoy ? "hoy" : fecha === manana ? "manana" : "otro";
 
-  const catSel = tipo ? catalogo.get(tipo) : undefined;
-  const cupo = tipo && catSel && catSel.topeMinMes != null
-    ? cupoDelMes(durEff, catSel.topeMinMes, previas, tipo, fecha, "preview")
-    : null;
-  // Suma del tiempo ya aprobado (aprobado + en curso + cerrado) del tipo en el ciclo.
-  const aprobadoPeriodo = tipo ? usadoEnMes(previas, tipo, cicloNomina(fecha), "definitivo") : 0;
-
   function buscar() {
     const c = cedula.trim();
     if (!c) return setErrCed("Escribe la cédula del colaborador.");
@@ -146,7 +135,6 @@ export default function CrearPorCedula({
       const m = modoFijo ?? modoDe(r.empleado, esDirector);
       const fIni = m === "futuro" ? fechaMinFuturo : hoy;
       setEmpleado(r.empleado);
-      setPrevias(r.previas);
       setTipo(""); setObs(""); setArchivo(null); setConfirmoSinSoporte(false); setErrForm("");
       setFecha(fIni); setSalidaMin(salidaMinDe(fIni, m)); setDuracionMin(60);
       setPaso("form");
@@ -264,12 +252,6 @@ export default function CrearPorCedula({
           {tipos.map((t) => <option key={t.codigo} value={t.codigo}>{t.nombre}</option>)}
         </select>
       </div>
-
-      {cupo && (
-        <div className="nota n-neu" style={{ marginBottom: 16 }}>
-          <b>Cupo del periodo (25 al 24)</b>Lleva {fmtDuracion(aprobadoPeriodo)} en permisos este periodo.
-        </div>
-      )}
 
       <div className="campo">
         <label className="label">Fecha</label>

@@ -34,14 +34,20 @@ describe("usadoEnMes (ciclo de nómina 25->24)", () => {
   });
 });
 
-describe("cupoDelMes (ciclo de nómina)", () => {
-  it("reparte un pedido nuevo según lo ya usado (médico, tope 240)", () => {
-    // preview usado = 150 => restante 90; pide 120 => cubierto 90, personal 30
-    const c = cupoDelMes(120, 240, previas, "PM", "2026-09-14", "preview");
-    expect(c).toEqual({ tope: 240, usado: 150, restante: 90, cubierto: 90, personal: 30 });
+describe("cupoDelMes (tope POR PERMISO, no acumulado)", () => {
+  it("cada permiso usa su propio cupo, sin importar las previas (médico, tope 180)", () => {
+    // pide 180 => cubierto 180, personal 0 aunque ya haya permisos previos del mes
+    const c = cupoDelMes(180, 180, previas, "PM", "2026-09-14", "preview");
+    expect(c).toEqual({ tope: 180, usado: 0, restante: 180, cubierto: 180, personal: 0 });
   });
 
-  it("personal (sin tope): todo personal, sin importar previas", () => {
+  it("excede el tope del permiso: solo el excedente es personal", () => {
+    // pide 240, tope 180 => cubierto 180, personal 60
+    const c = cupoDelMes(240, 180, previas, "PM", "2026-09-14", "preview");
+    expect(c).toEqual({ tope: 180, usado: 0, restante: 180, cubierto: 180, personal: 60 });
+  });
+
+  it("personal (sin tope): todo personal", () => {
     const c = cupoDelMes(120, null, previas, "PP", "2026-09-14", "preview");
     expect(c).toEqual({ tope: null, usado: 0, restante: null, cubierto: 0, personal: 120 });
   });

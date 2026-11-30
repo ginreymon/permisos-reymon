@@ -47,16 +47,20 @@ export interface CupoDelMes extends Reparto {
   usado: number;
 }
 
-/** Cupo + reparto de un pedido nuevo. `previas` = solicitudes del mismo empleado. */
+/**
+ * Reparto de un pedido nuevo. El tope de soporte aplica POR PERMISO, no acumulado
+ * al mes: cada permiso con soporte tiene su propio cupo (p. ej. 3 h por cita médica,
+ * sin importar cuántas citas haya en el ciclo). Por eso `usado` es siempre 0.
+ * Se conserva la firma (previas/tipo/fecha/modo) por compatibilidad con los llamadores.
+ */
 export function cupoDelMes(
   pedido: number,
   tope: number | null,
-  previas: readonly SolicitudCupo[],
-  tipo: CodigoTipo,
-  fecha: string,
-  modo: ModoCupo,
-  excluirId?: number,
+  _previas: readonly SolicitudCupo[],
+  _tipo: CodigoTipo,
+  _fecha: string,
+  _modo: ModoCupo,
+  _excluirId?: number,
 ): CupoDelMes {
-  const usado = usadoEnMes(previas, tipo, cicloNomina(fecha), modo, excluirId);
-  return { ...calcularReparto(pedido, tope, usado), tope, usado };
+  return { ...calcularReparto(pedido, tope, 0), tope, usado: 0 };
 }
