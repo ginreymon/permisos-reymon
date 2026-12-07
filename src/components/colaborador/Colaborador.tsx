@@ -3,7 +3,7 @@
 import { useEffect, useMemo, useRef, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import {
-  validarIdentidad, crearPermiso, subirSoporte, refrescarPermisos, salir,
+  validarIdentidad, crearPermiso, subirSoporte, eliminarSoporte, refrescarPermisos, salir,
 } from "@/app/actions/colaborador";
 import { fmtDuracion, fmtFechaCorta } from "@/lib/colaborador/formato";
 import { aTitulo } from "@/lib/colaborador/identidad";
@@ -87,6 +87,7 @@ export default function Colaborador({
   const [archivo, setArchivo] = useState<File | null>(null);
   const [errForm, setErrForm] = useState("");
   const [confirmoSinSoporte, setConfirmoSinSoporte] = useState(false);
+  const [confirmarBorrarSop, setConfirmarBorrarSop] = useState(false);
   const fileNuevo = useRef<HTMLInputElement>(null);
   const fileTardio = useRef<HTMLInputElement>(null);
   const fileFecha = useRef<HTMLInputElement>(null);
@@ -142,9 +143,22 @@ export default function Colaborador({
     setSalidaMin((s) => clampN(s, salidaMinParaFecha(valor), SALIDA_MAX));
   }
 
+  // Abre el calendario nativo. showPicker funciona en escritorio y móvil; si no
+  // existe (navegador viejo), cae a enfocar/clic sobre el input.
+  function abrirCalendario() {
+    const el = fileFecha.current;
+    if (!el) return;
+    if (typeof el.showPicker === "function") {
+      try { el.showPicker(); return; } catch { /* fuera de gesto de usuario */ }
+    }
+    el.focus();
+    el.click();
+  }
+
   function enviarPermiso() {
     if (!tipo) return setErrForm("Selecciona el tipo de permiso.");
     if (!fecha) return setErrForm("Indica la fecha del permiso.");
+    if (!obs.trim()) return setErrForm("Escribe el motivo u observaciones del permiso.");
     if (exigeSoporte && !archivo && !confirmoSinSoporte) {
       setConfirmoSinSoporte(true);
       return setErrForm(
@@ -157,7 +171,7 @@ export default function Colaborador({
       fd.set("tipo", tipo);
       fd.set("horas", String(Math.floor(duracionMin / 60)));
       fd.set("minutos", String(duracionMin % 60));
-      fd.set("fecha", fecha); fd.set("hora", horaSalidaStr); if (obs) fd.set("observaciones", obs);
+      fd.set("fecha", fecha); fd.set("hora", horaSalidaStr); fd.set("observaciones", obs.trim());
       if (archivo) fd.set("soporte", await comprimir(archivo));
       const r = await crearPermiso(fd);
       if (!r.ok) return setErrForm(r.error);
@@ -168,16 +182,26 @@ export default function Colaborador({
     });
   }
 
-  function verDetalle(id: number) { setSelId(id); setPaso("detalle"); }
+  function verDetalle(id: number) { setSelId(id); setPaso("detalle"); setConfirmarBorrarSop(false); }
 
   function onTardio(e: React.ChangeEvent<HTMLInputElement>) {
     const f = e.target.files?.[0];
+    e.target.value = ""; // permite re-elegir la misma foto tras un cambio
     if (!f || selId == null) return;
     startTransition(async () => {
       const fd = new FormData();
       fd.set("id", String(selId)); fd.set("soporte", await comprimir(f));
       const r = await subirSoporte(fd);
-      if (r.ok) setPermisos(r.permisos);
+      if (r.ok) { setPermisos(r.permisos); setConfirmarBorrarSop(false); }
+      else setErrForm(r.error);
+    });
+  }
+
+  function onEliminarSoporte() {
+    if (selId == null) return;
+    startTransition(async () => {
+      const r = await eliminarSoporte(selId);
+      if (r.ok) { setPermisos(r.permisos); setConfirmarBorrarSop(false); }
       else setErrForm(r.error);
     });
   }
@@ -298,16 +322,17 @@ export default function Colaborador({
                     <button type="button" className="chip" role="radio" aria-checked={chipActivo === "manana"}
                       onClick={() => fijarFecha(manana)}>Mañana</button>
                   )}
-                  <span className="chip" role="radio" aria-checked={chipActivo === "otro"}
+                  <button type="button" className="chip" role="radio" aria-checked={chipActivo === "otro"}
+                    onClick={abrirCalendario}
                     style={{ position: "relative", display: "inline-flex", alignItems: "center" }}>
                     📅 {chipActivo === "otro" ? fmtFechaCorta(fecha) : "Otro día"}
-                    {/* Input date nativo superpuesto: el tap abre el picker del sistema
-                        (showPicker sobre un input oculto no funciona en móvil). */}
+                    {/* Input date nativo: lo abre showPicker(); queda fuera de flujo para
+                        no tapar el botón ni recibir clics directos. */}
                     <input ref={fileFecha} type="date" lang="es-CO" min={fechaMin} value={fecha}
-                      aria-label="Elegir otro día"
+                      aria-label="Elegir otro día" tabIndex={-1}
                       onChange={(e) => e.target.value && fijarFecha(e.target.value)}
-                      style={{ position: "absolute", inset: 0, width: "100%", height: "100%", opacity: 0, cursor: "pointer" }} />
-                  </span>
+                      style={{ position: "absolute", left: 8, bottom: 0, width: 1, height: 1, opacity: 0, pointerEvents: "none" }} />
+                  </button>
                 </div>
                 <p className="tiempo-hint">El permiso debe pedirse con al menos 24 horas de anticipación. De lo contrario, pídele a tu coordinador que genere la solicitud del permiso directamente.</p>
               </div>
@@ -338,7 +363,9 @@ export default function Colaborador({
               </div>
 
               <div className="campo">
-                <label className="label" htmlFor="obs">Observaciones · opcional</label>
+                <label className="label" htmlFor="obs">Observaciones{" "}
+                  <span className="req on">· obligatorio</span>
+                </label>
                 <textarea id="obs" placeholder="Cuéntale a tu coordinador para qué necesitas el permiso."
                   value={obs} onChange={(e) => setObs(e.target.value)} />
               </div>
@@ -426,6 +453,36 @@ export default function Colaborador({
                   <b>Plazo de soporte vencido</b>
                   Pasaron las 24 horas sin soporte; Talento Humano descontará este tiempo del salario.
                 </div>
+              )}
+
+              {sel.soporteEditable && (
+                <>
+                  <div className="nota n-neu" style={{ marginBottom: 12 }}>
+                    <b>Soporte adjunto</b>
+                    ¿Te equivocaste? Puedes cambiarlo por otra foto o eliminarlo, hasta 24 horas después de tu regreso.
+                  </div>
+                  {!confirmarBorrarSop ? (
+                    <div className="duo" style={{ marginBottom: 12 }}>
+                      <button className="btn btn-out btn-xl" disabled={pending}
+                        onClick={() => fileTardio.current?.click()}>Cambiar soporte</button>
+                      <button className="btn btn-out btn-xl" disabled={pending}
+                        onClick={() => setConfirmarBorrarSop(true)}>Eliminar</button>
+                    </div>
+                  ) : (
+                    <div className="nota n-amb" style={{ marginBottom: 12 }}>
+                      <b>¿Eliminar el soporte?</b>
+                      Quedará sin soporte hasta que subas otro, dentro del plazo.
+                      <div className="duo" style={{ marginTop: 10 }}>
+                        <button className="btn btn-xl" disabled={pending} onClick={onEliminarSoporte}>
+                          {pending ? "Eliminando…" : "Sí, eliminar"}
+                        </button>
+                        <button className="btn btn-out btn-xl" disabled={pending}
+                          onClick={() => setConfirmarBorrarSop(false)}>Cancelar</button>
+                      </div>
+                    </div>
+                  )}
+                  <input ref={fileTardio} type="file" accept="image/*" hidden onChange={onTardio} />
+                </>
               )}
 
               {(sel.comentario || sel.motivoRechazo) && (

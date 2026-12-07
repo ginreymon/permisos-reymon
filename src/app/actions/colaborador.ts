@@ -40,9 +40,8 @@ interface FilaSolicitud {
 function aVista(f: FilaSolicitud, exigeSoporte: boolean, ahora: Date): PermisoVista {
   const tieneSoporte = !!f.soporte_path;
   const regresoReal = f.regreso_real ? new Date(f.regreso_real) : null;
-  const vencido =
-    exigeSoporte && !tieneSoporte &&
-    soporteVencido(ahora, regresoReal, f.fecha, f.hora_salida, f.minutos);
+  const venc = soporteVencido(ahora, regresoReal, f.fecha, f.hora_salida, f.minutos);
+  const vencido = exigeSoporte && !tieneSoporte && venc;
   const relevante = ["pendiente", "aprobado", "en_curso", "cerrado"].includes(f.estado);
   return {
     id: f.id,
@@ -60,6 +59,7 @@ function aVista(f: FilaSolicitud, exigeSoporte: boolean, ahora: Date): PermisoVi
     tieneSoporte,
     faltaSoporte: exigeSoporte && !tieneSoporte && relevante,
     plazoVencido: vencido,
+    soporteEditable: exigeSoporte && tieneSoporte && relevante && !venc,
     motivoRechazo: f.motivo_rechazo,
     comentario: f.comentario_coordinador,
   };
@@ -139,7 +139,7 @@ const esquemaCrear = z.object({
   minutos: z.coerce.number().int().min(0).max(59),
   fecha: z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "fecha inválida"),
   hora: z.string().regex(/^\d{2}:\d{2}$/, "hora inválida"),
-  observaciones: z.string().max(500).optional(),
+  observaciones: z.string().trim().min(1, "Falta el motivo u observaciones.").max(500),
 });
 
 export async function crearPermiso(formData: FormData): Promise<ResultadoCrear> {
@@ -152,9 +152,11 @@ export async function crearPermiso(formData: FormData): Promise<ResultadoCrear> 
     minutos: formData.get("minutos"),
     fecha: formData.get("fecha"),
     hora: formData.get("hora"),
-    observaciones: formData.get("observaciones") || undefined,
+    observaciones: formData.get("observaciones") ?? "",
   });
-  if (!parsed.success) return { ok: false, error: "Revisa los datos del permiso." };
+  if (!parsed.success) {
+    return { ok: false, error: parsed.error.issues[0]?.message ?? "Revisa los datos del permiso." };
+  }
   const d = parsed.data;
   const minutos = d.horas * 60 + d.minutos;
   if (minutos <= 0) return { ok: false, error: "La duración no puede ser cero." };
@@ -181,7 +183,7 @@ export async function crearPermiso(formData: FormData): Promise<ResultadoCrear> 
     .insert({
       documento: sesion.doc, nombre: sesion.nom, centro_costo: sesion.cc,
       tipo: d.tipo, fecha: d.fecha, hora_salida: d.hora, minutos,
-      observaciones: d.observaciones ?? null,
+      observaciones: d.observaciones,
       min_cubierto: reparto.cubierto, min_personal: reparto.personal,
       estado: "pendiente", creado_por: null,
       // Cargos coordinador/jefe y portería: lo aprueba la Dirección General, no un
@@ -220,8 +222,8 @@ export async function subirSoporte(formData: FormData): Promise<ResultadoSimple>
     .from("solicitudes").select("fecha,hora_salida,minutos,regreso_real,soporte_path")
     .eq("id", id).eq("documento", sesion.doc).single();
   if (!sol) return { ok: false, error: "No encontramos la solicitud." };
-  if (sol.soporte_path) return { ok: false, error: "Ya tiene soporte." };
   const regresoReal = sol.regreso_real ? new Date(sol.regreso_real) : null;
+  // Se puede subir o reemplazar mientras no venza el plazo de 24 h.
   if (soporteVencido(new Date(), regresoReal, sol.fecha, sol.hora_salida, sol.minutos)) {
     return { ok: false, error: "El plazo de 24 horas para subir el soporte ya venció." };
   }
@@ -231,6 +233,30 @@ export async function subirSoporte(formData: FormData): Promise<ResultadoSimple>
   });
   if (up.error) return { ok: false, error: "No se pudo subir la foto. Intenta de nuevo." };
   await admin.from("solicitudes").update({ soporte_path: path, soporte_subido_en: new Date().toISOString() }).eq("id", id);
+  // Si reemplazó un soporte anterior, borra la imagen vieja del storage.
+  if (sol.soporte_path && sol.soporte_path !== path) {
+    await admin.storage.from("permisos-soportes").remove([sol.soporte_path]);
+  }
+  return { ok: true, permisos: await cargarPermisos(sesion.doc) };
+}
+
+// ── Eliminar soporte (mientras siga en plazo) ──────────────────────────────────
+export async function eliminarSoporte(id: number): Promise<ResultadoSimple> {
+  const sesion = await leerSesion();
+  if (!sesion) return { ok: false, error: "Tu sesión expiró. Vuelve a identificarte." };
+  if (!Number.isInteger(id)) return { ok: false, error: "Solicitud inválida." };
+  const admin = crearClienteAdmin();
+  const { data: sol } = await admin
+    .from("solicitudes").select("fecha,hora_salida,minutos,regreso_real,soporte_path")
+    .eq("id", id).eq("documento", sesion.doc).single();
+  if (!sol) return { ok: false, error: "No encontramos la solicitud." };
+  if (!sol.soporte_path) return { ok: false, error: "No hay soporte que eliminar." };
+  const regresoReal = sol.regreso_real ? new Date(sol.regreso_real) : null;
+  if (soporteVencido(new Date(), regresoReal, sol.fecha, sol.hora_salida, sol.minutos)) {
+    return { ok: false, error: "El plazo de 24 horas ya venció; no se puede cambiar el soporte." };
+  }
+  await admin.from("solicitudes").update({ soporte_path: null, soporte_subido_en: null }).eq("id", id);
+  await admin.storage.from("permisos-soportes").remove([sol.soporte_path]);
   return { ok: true, permisos: await cargarPermisos(sesion.doc) };
 }
 

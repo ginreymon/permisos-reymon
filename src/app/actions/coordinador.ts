@@ -40,13 +40,13 @@ const MOTIVOS = [
 ];
 
 const COLS =
-  "id,documento,nombre,tipo,fecha,hora_salida,minutos,estado,observaciones,soporte_path,salida_real,regreso_real,motivo_rechazo,comentario_coordinador,creado_en";
+  "id,documento,nombre,tipo,fecha,hora_salida,minutos,estado,observaciones,soporte_path,salida_real,regreso_real,motivo_rechazo,comentario_coordinador,creado_en,para_director";
 
 interface Fila {
   id: number; documento: string; nombre: string; tipo: CodigoTipo; fecha: string; hora_salida: string;
   minutos: number; estado: EstadoSolicitud; observaciones: string | null; soporte_path: string | null;
   salida_real: string | null; regreso_real: string | null; motivo_rechazo: string | null;
-  comentario_coordinador: string | null; creado_en: string;
+  comentario_coordinador: string | null; creado_en: string; para_director: boolean;
 }
 
 function hhmmBogota(iso: string | null): string | null {
@@ -65,35 +65,51 @@ export interface EstadoCoordinador {
   areas: string[];
   correo: string;
   esDirector: boolean;
+  puedeCrear: boolean; // solo el rol coordinador puede generar permisos por cédula
+  esRRHH: boolean; // llegó a la bandeja desde Talento Humano: necesita volver a /rrhh
   pendientes: CoordVista[];
   resueltos: CoordVista[];
 }
 
-/** Estado de la bandeja para la página. null = no autenticado / no es coordinador. */
+/** Estado de la bandeja de aprobación. La ven los aprobadores: el rol coordinador,
+ *  la Dirección General, o cualquier usuario con `puede_aprobar` (p. ej. una
+ *  coordinadora cuyo workspace principal es RRHH). El alcance lo filtra la RLS por
+ *  asignación (aprobador_colaborador) o para_director. null = no puede aprobar. */
 export async function estadoCoordinador(): Promise<EstadoCoordinador | null> {
   const supa = await crearClienteServidor();
   const { data: { user } } = await supa.auth.getUser();
   if (!user) return null;
 
   const { data: rol } = await supa.rpc("mi_rol");
-  if (rol !== "coordinador") return null;
-  // La Dirección General entra con rol coordinador; su bandeja son los permisos de
-  // cargos directivos de todas las áreas (lo resuelve la RLS sol_director_*).
-  const { data: director } = await supa.rpc("soy_director");
+  const [{ data: director }, { data: puedeAprobar }, { data: centros }] = await Promise.all([
+    supa.rpc("soy_director"),
+    supa.rpc("puedo_aprobar"),
+    supa.rpc("mis_centros"),
+  ]);
   const esDirector = director === true;
-  const { data: centros } = await supa.rpc("mis_centros");
+  // Acceso a la bandeja: coordinador (compatibilidad), director, o puede_aprobar.
+  if (rol !== "coordinador" && !esDirector && puedeAprobar !== true) return null;
+  const puedeCrear = rol === "coordinador";
   const areas = (centros ?? []) as string[];
 
   const hoy = new Date().toLocaleDateString("en-CA", { timeZone: "America/Bogota" });
   const manana = new Date(Date.now() + 86_400_000).toLocaleDateString("en-CA", { timeZone: "America/Bogota" });
   const hace60 = new Date(Date.now() - 60 * 24 * 3600 * 1000).toISOString().slice(0, 10);
 
-  const [{ data: tipos }, { data: filasRaw }] = await Promise.all([
+  const admin = crearClienteAdmin();
+  const [{ data: tipos }, { data: filasRaw }, { data: asign }] = await Promise.all([
     supa.from("tipos_permiso").select("codigo,exige_soporte"),
     supa.from("solicitudes").select(COLS).or(`estado.eq.pendiente,fecha.gte.${hace60}`).order("creado_en", { ascending: false }),
+    admin.from("aprobador_colaborador").select("documento").eq("aprobador_user_id", user.id),
   ]);
   const exige = new Map((tipos ?? []).map((t) => [t.codigo, t.exige_soporte]));
-  const filas = (filasRaw ?? []) as Fila[];
+  // La bandeja solo muestra lo que esta persona aprueba: sus colaboradores asignados
+  // (y, si es Dirección General, las marcadas para_director). El rol rrhh ve todo vía
+  // RLS para el tablero de Permisos, pero aquí se restringe a su alcance real.
+  const misDocs = new Set((asign ?? []).map((a) => a.documento));
+  const filas = ((filasRaw ?? []) as Fila[]).filter(
+    (f) => misDocs.has(f.documento) || (esDirector && f.para_director),
+  );
 
   // Índice por documento para historial y solapamiento.
   const porDoc = new Map<string, Fila[]>();
@@ -145,6 +161,8 @@ export async function estadoCoordinador(): Promise<EstadoCoordinador | null> {
     areas,
     correo: user.email ?? "",
     esDirector,
+    puedeCrear,
+    esRRHH: rol === "rrhh",
     pendientes: vistas.filter((v) => v.estado === "pendiente"),
     resueltos: vistas.filter((v) => v.estado !== "pendiente"),
   };

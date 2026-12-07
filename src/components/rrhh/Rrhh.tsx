@@ -3,9 +3,12 @@
 import { useMemo, useRef, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import * as XLSX from "xlsx";
-import { cerrarSesion, verSoporte } from "@/app/actions/rrhh";
+import { cerrarSesion, verSoporte, buscarEmpleadoRRHH, crearComoRRHH } from "@/app/actions/rrhh";
 import { fmtDuracion } from "@/lib/colaborador/formato";
 import SelectorPeriodo, { type RangoFechas } from "@/components/ui/SelectorPeriodo";
+import CrearPorCedula from "@/components/coordinador/CrearPorCedula";
+import GestionUsuarios from "@/components/rrhh/GestionUsuarios";
+import type { TipoCatalogo } from "@/lib/colaborador/tipos";
 import type { EstadoSolicitud } from "@/lib/supabase/database.types";
 import type { EstadoRRHH, RrhhVista } from "@/lib/rrhh/vista";
 
@@ -49,9 +52,18 @@ function fmtFechaLarga(iso: string): string {
 
 interface AreaAgg { nombre: string; n: number; min: number; gente: Record<string, { n: number; min: number }>; valor: number }
 
-export default function Rrhh({ estado }: { estado: EstadoRRHH | null }) {
+export default function Rrhh({ estado, tipos }: { estado: EstadoRRHH | null; tipos: TipoCatalogo[] }) {
   const router = useRouter();
   const [pending, start] = useTransition();
+
+  // Navegación (sidebar hamburguesa, igual que el coordinador)
+  const [menu, setMenu] = useState(false);
+  // Pestaña inicial: respeta ?v= al volver desde la bandeja de Aprobaciones.
+  const [vista, setVista] = useState<"permisos" | "solicitud" | "usuarios">(() => {
+    if (typeof window === "undefined") return "permisos";
+    const v = new URLSearchParams(window.location.search).get("v");
+    return v === "solicitud" || v === "usuarios" ? v : "permisos";
+  });
 
   // Filtros
   const [rango, setRango] = useState<RangoFechas>(rangoInicial);
@@ -177,17 +189,78 @@ export default function Rrhh({ estado }: { estado: EstadoRRHH | null }) {
   return (
     <>
       <div className="header">
-        <span className="titulo">Permisos</span>
+        <div className="header-l">
+          <button className="ham" aria-label="Abrir menú" onClick={() => setMenu(true)}>
+            <span /><span /><span />
+          </button>
+          <span className="titulo">{vista === "solicitud" ? "Generar permiso" : vista === "usuarios" ? "Usuarios" : "Permisos"}</span>
+        </div>
         <div style={{ display: "flex", alignItems: "center", gap: 18 }}>
-          {nPendientes > 0 && (
+          {vista === "permisos" && nPendientes > 0 && (
             <button className="pill" style={{ display: "inline-flex", cursor: "pointer" }}
               onClick={() => setSopF("pendiente")}>{nPendientes} soporte(s) pendiente(s)</button>
           )}
           <span className="der">Última sincronización con el ERP<br />{sync} · {estado.empleadosActivos} empleados activos</span>
-          <button className="btn btn-out" disabled={pending} onClick={salir}>Salir</button>
         </div>
       </div>
 
+      {menu && (
+        <div className="drawer-ov" onClick={() => setMenu(false)}>
+          <aside className="nav" onClick={(e) => e.stopPropagation()} role="dialog" aria-label="Menú">
+            <div className="drawer-h">
+              <span className="titulo">Menú</span>
+              <button className="drawer-x" aria-label="Cerrar" onClick={() => setMenu(false)}>✕</button>
+            </div>
+            <div className="nav-body">
+              {/* Orden estándar: la acción primaria (aprobar) primero, luego el resto. */}
+              {estado.puedeAprobar && (
+                <button className="nav-item" onClick={() => router.push("/coordinador")}>
+                  <span className="nav-ico">✅</span>
+                  <span><b>Aprobaciones</b><small>Aprobar o rechazar permisos de tus colaboradores</small></span>
+                </button>
+              )}
+              <button className={`nav-item ${vista === "solicitud" ? "on" : ""}`}
+                onClick={() => { setVista("solicitud"); setMenu(false); }}>
+                <span className="nav-ico">📝</span>
+                <span><b>Solicitud</b><small>Generar un permiso por cédula</small></span>
+              </button>
+              <button className={`nav-item ${vista === "permisos" ? "on" : ""}`}
+                onClick={() => { setVista("permisos"); setMenu(false); }}>
+                <span className="nav-ico">📊</span>
+                <span><b>Permisos</b><small>Tablero, filtros y exportación</small></span>
+              </button>
+              <button className={`nav-item ${vista === "usuarios" ? "on" : ""}`}
+                onClick={() => { setVista("usuarios"); setMenu(false); }}>
+                <span className="nav-ico">👤</span>
+                <span><b>Usuarios</b><small>Crear y administrar cuentas de staff</small></span>
+              </button>
+            </div>
+            <div className="nav-foot">
+              <button className="btn btn-out btn-xl" disabled={pending} onClick={salir}>
+                Cerrar sesión
+              </button>
+            </div>
+          </aside>
+        </div>
+      )}
+
+      {vista === "solicitud" && (
+        <main>
+          <div style={{ maxWidth: 560, margin: "0 auto" }}>
+            <CrearPorCedula
+              tipos={tipos}
+              esDirector={false}
+              onDone={() => setVista("permisos")}
+              buscarEmpleado={buscarEmpleadoRRHH}
+              crearPermiso={crearComoRRHH}
+            />
+          </div>
+        </main>
+      )}
+
+      {vista === "usuarios" && <GestionUsuarios />}
+
+      {vista === "permisos" && (
       <main>
         {/* GRÁFICA */}
         <div className="card" style={{ position: "relative" }}>
@@ -305,6 +378,7 @@ export default function Rrhh({ estado }: { estado: EstadoRRHH | null }) {
           </table>
         </div>
       </main>
+      )}
 
       <div className={`toast ${toast ? "ver" : ""}`}>{toast}</div>
     </>

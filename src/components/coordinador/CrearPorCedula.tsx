@@ -238,13 +238,6 @@ export default function CrearPorCedula({
         <span className="ident-cc mono">C.C. {empleado.documento}</span>
       </div>
 
-      {modo === "futuro" && empleado.esDirectivo && (
-        <div className="nota n-amb" style={{ marginBottom: 16 }}>
-          <b>Cargo directivo</b>
-          Este permiso lo aprueba la Dirección General y debe ser a futuro (más de 24 h). Quedará pendiente, no aprobado por ti.
-        </div>
-      )}
-
       <div className="campo">
         <label className="label" htmlFor="cc-tipo">Tipo de permiso</label>
         <select id="cc-tipo" value={tipo} onChange={(e) => setTipo(e.target.value as CodigoTipo | "")}>

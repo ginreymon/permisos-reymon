@@ -1,9 +1,10 @@
 "use client";
 
-import { useState, useTransition } from "react";
+import { useEffect, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
 import { ingresar } from "@/app/actions/auth";
+import { crearClienteNavegador } from "@/lib/supabase/client";
 
 // Landing unificado: un solo enlace principal. El staff ingresa con correo/contraseña
 // y se enruta a su bandeja; el colaborador pasa a solicitar su permiso con la cédula.
@@ -14,6 +15,33 @@ export default function Ingreso() {
   const [verClave, setVerClave] = useState(false);
   const [errLogin, setErrLogin] = useState("");
   const [pending, start] = useTransition();
+
+  // Recuperación de contraseña (flujo estándar de Supabase Auth).
+  const [recMode, setRecMode] = useState(false);
+  const [recEmail, setRecEmail] = useState("");
+  const [recMsg, setRecMsg] = useState("");
+  const [recPend, setRecPend] = useState(false);
+  const [aviso, setAviso] = useState("");
+
+  useEffect(() => {
+    // Lectura única del parámetro de la URL tras volver de /reset-password.
+    if (new URLSearchParams(window.location.search).get("ok") === "password") {
+      // eslint-disable-next-line react-hooks/set-state-in-effect -- lectura post-montaje de la URL, una sola vez
+      setAviso("Tu contraseña se cambió. Ya puedes entrar.");
+    }
+  }, []);
+
+  async function recuperar() {
+    if (!recEmail.trim()) return setRecMsg("Escribe tu correo.");
+    setRecPend(true);
+    const supa = crearClienteNavegador();
+    await supa.auth.resetPasswordForEmail(recEmail.trim(), {
+      redirectTo: `${window.location.origin}/auth/callback?next=/reset-password`,
+    });
+    setRecPend(false);
+    // Mensaje neutro, exista o no el correo.
+    setRecMsg("Si el correo existe, te llegará un enlace para cambiar la contraseña.");
+  }
 
   function entrar() {
     if (!correo.trim() || !clave) return setErrLogin("Escribe tu correo y contraseña.");
@@ -85,10 +113,31 @@ export default function Ingreso() {
                 </button>
               </div>
             </div>
+            {aviso && <div className="nota n-ok" style={{ marginBottom: 12 }}><b>{aviso}</b></div>}
             <p className={`err ${errLogin ? "on" : ""}`}>{errLogin}</p>
             <button className="btn btn-out btn-xl" disabled={pending} onClick={entrar}>
               {pending ? "Entrando…" : "Entrar"}
             </button>
+
+            {!recMode ? (
+              <button type="button" className="ver" style={{ marginTop: 12 }}
+                onClick={() => { setRecMode(true); setRecMsg(""); }}>
+                ¿Olvidaste tu contraseña?
+              </button>
+            ) : (
+              <div style={{ marginTop: 14 }}>
+                <div className="campo">
+                  <label className="label" htmlFor="rec-email">Correo para recuperar</label>
+                  <input id="rec-email" type="email" autoComplete="username" placeholder="cargo@empresa.com"
+                    value={recEmail} onChange={(e) => setRecEmail(e.target.value)}
+                    onKeyDown={(e) => e.key === "Enter" && recuperar()} />
+                </div>
+                {recMsg && <p className="tiempo-hint">{recMsg}</p>}
+                <button className="btn btn-md" disabled={recPend} onClick={recuperar}>
+                  {recPend ? "Enviando…" : "Enviar enlace"}
+                </button>
+              </div>
+            )}
           </div>
         </section>
       </div>

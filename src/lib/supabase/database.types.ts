@@ -17,8 +17,8 @@ export interface Database {
         Relationships: [];
       };
       usuarios: {
-        Row: { user_id: string; rol: RolUsuario; nombre_cargo: string; documento: string | null; activo: boolean; creado_en: string };
-        Insert: { user_id: string; rol: RolUsuario; nombre_cargo: string; documento?: string | null; activo?: boolean; creado_en?: string };
+        Row: { user_id: string; rol: RolUsuario; nombre_cargo: string; documento: string | null; activo: boolean; puede_aprobar: boolean; creado_en: string };
+        Insert: { user_id: string; rol: RolUsuario; nombre_cargo: string; documento?: string | null; activo?: boolean; puede_aprobar?: boolean; creado_en?: string };
         Update: Partial<Database['permisos']['Tables']['usuarios']['Insert']>;
         Relationships: [];
       };
@@ -26,6 +26,12 @@ export interface Database {
         Row: { user_id: string; centro_costo: string };
         Insert: { user_id: string; centro_costo: string };
         Update: Partial<{ user_id: string; centro_costo: string }>;
+        Relationships: [];
+      };
+      aprobador_colaborador: {
+        Row: { aprobador_user_id: string; documento: string; creado_en: string };
+        Insert: { aprobador_user_id: string; documento: string; creado_en?: string };
+        Update: Partial<{ aprobador_user_id: string; documento: string; creado_en: string }>;
         Relationships: [];
       };
       solicitudes: {
@@ -93,6 +99,15 @@ export interface Database {
     Functions: {
       mi_rol: { Args: Record<string, never>; Returns: RolUsuario };
       mis_centros: { Args: Record<string, never>; Returns: string[] };
+      centros_costo: { Args: Record<string, never>; Returns: string[] };
+      correo_existe: { Args: { p_email: string }; Returns: boolean };
+      correo_info: { Args: { p_email: string }; Returns: { existe: boolean; display_name: string | null }[] };
+      buscar_empleados: {
+        Args: { p_q: string };
+        Returns: { documento: string; nombre: string; centro_costo: string; cargo: string }[];
+      };
+      documentos_por_centro: { Args: { p_centro: string }; Returns: string[] };
+      puedo_aprobar: { Args: Record<string, never>; Returns: boolean };
       soy_director: { Args: Record<string, never>; Returns: boolean };
       empleado_por_documento: {
         Args: { p_doc: string };

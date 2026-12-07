@@ -37,6 +37,7 @@ export interface PermisoVista {
   tieneSoporte: boolean;
   faltaSoporte: boolean; // badge "Falta soporte"
   plazoVencido: boolean;
+  soporteEditable: boolean; // ya subió soporte pero sigue en plazo: puede cambiarlo o quitarlo
   motivoRechazo: string | null;
   comentario: string | null;
 }

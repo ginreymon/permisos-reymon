@@ -103,15 +103,15 @@ export default function Porteria({ estado, tipos }: { estado: PortVista[] | null
           <button className="drawer-x" aria-label="Cerrar" onClick={() => setMenu(false)}>✕</button>
         </div>
         <div className="nav-body">
-          <button className={`nav-item ${vista === "misPermisos" ? "on" : ""}`}
-            onClick={() => { setVista("misPermisos"); setMenu(false); }}>
-            <span className="nav-ico">📝</span>
-            <span><b>Solicitud</b><small>Generar un permiso para ti</small></span>
-          </button>
           <button className={`nav-item ${vista === "registro" ? "on" : ""}`}
             onClick={() => { setVista("registro"); setPaso("tablero"); setMenu(false); }}>
             <span className="nav-ico">🛡️</span>
             <span><b>Registro</b><small>Salidas y regresos del turno</small></span>
+          </button>
+          <button className={`nav-item ${vista === "misPermisos" ? "on" : ""}`}
+            onClick={() => { setVista("misPermisos"); setMenu(false); }}>
+            <span className="nav-ico">📝</span>
+            <span><b>Solicitud</b><small>Generar un permiso para ti</small></span>
           </button>
         </div>
         <div className="nav-foot">

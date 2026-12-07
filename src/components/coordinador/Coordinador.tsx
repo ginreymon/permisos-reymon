@@ -158,16 +158,45 @@ export default function Coordinador({ estado, tipos }: { estado: EstadoCoordinad
               <button className="drawer-x" aria-label="Cerrar" onClick={() => setMenu(false)}>✕</button>
             </div>
             <div className="nav-body">
-              <button className={`nav-item ${vista === "solicitud" ? "on" : ""}`}
-                onClick={() => { setVista("solicitud"); setMenu(false); }}>
-                <span className="nav-ico">📝</span>
-                <span><b>Solicitud</b><small>Generar un permiso por cédula</small></span>
-              </button>
-              <button className={`nav-item ${vista === "aprobacion" ? "on" : ""}`}
-                onClick={() => { setVista("aprobacion"); setPaso("bandeja"); setMenu(false); }}>
-                <span className="nav-ico">✅</span>
-                <span><b>Aprobación</b><small>Revisar y responder solicitudes</small></span>
-              </button>
+              {estado.esRRHH ? (
+                // Rol RRHH: mismo menú que su panel, para no perder las pestañas al aprobar.
+                // Orden estándar: la acción primaria (aprobar) primero, luego el resto.
+                <>
+                  <button className={`nav-item ${vista === "aprobacion" ? "on" : ""}`}
+                    onClick={() => { setVista("aprobacion"); setPaso("bandeja"); setMenu(false); }}>
+                    <span className="nav-ico">✅</span>
+                    <span><b>Aprobaciones</b><small>Aprobar o rechazar permisos de tus colaboradores</small></span>
+                  </button>
+                  <button className="nav-item" onClick={() => router.push("/rrhh?v=solicitud")}>
+                    <span className="nav-ico">📝</span>
+                    <span><b>Solicitud</b><small>Generar un permiso por cédula</small></span>
+                  </button>
+                  <button className="nav-item" onClick={() => router.push("/rrhh?v=permisos")}>
+                    <span className="nav-ico">📊</span>
+                    <span><b>Permisos</b><small>Tablero, filtros y exportación</small></span>
+                  </button>
+                  <button className="nav-item" onClick={() => router.push("/rrhh?v=usuarios")}>
+                    <span className="nav-ico">👤</span>
+                    <span><b>Usuarios</b><small>Crear y administrar cuentas de staff</small></span>
+                  </button>
+                </>
+              ) : (
+                // Coordinador: la acción primaria (aprobar) primero, luego generar.
+                <>
+                  <button className={`nav-item ${vista === "aprobacion" ? "on" : ""}`}
+                    onClick={() => { setVista("aprobacion"); setPaso("bandeja"); setMenu(false); }}>
+                    <span className="nav-ico">✅</span>
+                    <span><b>Aprobación</b><small>Revisar y responder solicitudes</small></span>
+                  </button>
+                  {estado.puedeCrear && (
+                    <button className={`nav-item ${vista === "solicitud" ? "on" : ""}`}
+                      onClick={() => { setVista("solicitud"); setMenu(false); }}>
+                      <span className="nav-ico">📝</span>
+                      <span><b>Solicitud</b><small>Generar un permiso por cédula</small></span>
+                    </button>
+                  )}
+                </>
+              )}
             </div>
             <div className="nav-foot">
               <button className="btn btn-out btn-xl" disabled={pending} onClick={salir}>
@@ -180,7 +209,7 @@ export default function Coordinador({ estado, tipos }: { estado: EstadoCoordinad
 
       <div className="marco">
         {/* SOLICITUD · generar permiso por cédula (visual del colaborador) */}
-        {vista === "solicitud" && (
+        {estado.puedeCrear && vista === "solicitud" && (
           <section className="paso on">
             <CrearPorCedula tipos={tipos} esDirector={estado.esDirector} onDone={() => setVista("aprobacion")} />
           </section>

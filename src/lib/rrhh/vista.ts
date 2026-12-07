@@ -49,4 +49,5 @@ export interface EstadoRRHH {
   areas: string[];
   ultimaSync: string | null;
   empleadosActivos: number;
+  puedeAprobar: boolean; // si además puede aprobar permisos (coordinadora de RRHH, etc.)
 }
